@@ -416,7 +416,7 @@ function BlockView({ b }: { b: Block }) {
           <ul>
             {b.rows.map(([title, detail, pill, tone]) => (
               <Row
-                key={title}
+                key={title + detail}
                 title={title}
                 detail={detail}
                 lead={b.mono ? <Monogram name={title} /> : undefined}

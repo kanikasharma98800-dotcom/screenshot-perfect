@@ -28,3 +28,13 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Partner Management structure
+
+- The look is the SOFTWARE VALA design system from the `design-before-code` repo: tokens and utilities in `src/styles.css`, shared pieces in `src/components/sv/` (`kit.tsx`, `blocks.tsx`); reuse them rather than styling a screen by hand, so every dashboard stays identical.
+- Pages are plain data in `src/lib/partners/pages/` built with the helpers in `src/lib/sv/page.ts`; add a block type in `blocks.tsx` rather than a hand-written view.
+- Areas and who may open them are declared once in `src/lib/partners/areas.ts` (`areasFor`, `readView`); the rail, side panel, search and AYRA panel all read from it, so access is decided in one place.
+- The common management pages are one set, `sharedPages(role)`, filtered by partner type; never copy them into a dashboard.
+- Example records live in `src/lib/partners/examples.ts` until logic is connected; approval wording comes from `stagePill` so every screen describes the AYRA and Boss route the same way.
+- The open page and the signed-in role live in the URL (`v`, `as`). Views use container queries (`@3xl:`), not screen breakpoints, because panes are resizable.
+- An area's 3D icon is the asset `src/assets/icon-<area id>.webp.asset.json` (`shared` for the common pages).
