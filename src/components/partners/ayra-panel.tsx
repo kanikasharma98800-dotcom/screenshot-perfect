@@ -1,13 +1,16 @@
 import { ArrowUp, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import portrait from "@/assets/ayra-portrait.webp.asset.json";
-import { soon } from "@/components/sv/blocks";
 import { Pill } from "@/components/sv/kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isKind, type Area } from "@/lib/partners/areas";
 import { APPROVALS, isWaiting, kindName, mine, stagePill, type Role } from "@/lib/partners/examples";
+
+import { AyraFigure, mouthFor, type Mood } from "./ayra-figure";
+
+/** What she says until answers are connected. */
+const REPLY = "Thank you, I have noted it. I can answer once I am connected. Until then I keep every request and its route here.";
 
 /**
  * AYRA beside every dashboard: the requests of the open dashboard and where each one is
@@ -15,6 +18,27 @@ import { APPROVALS, isWaiting, kindName, mine, stagePill, type Role } from "@/li
  */
 export function AyraPanel({ role, area, close }: { role: Role; area: Area; close?: () => void }) {
   const [text, setText] = useState("");
+  const [mood, setMood] = useState<Mood>("idle");
+  const [said, setSaid] = useState(0);
+
+  // She looks up and thinks first, then says her answer letter by letter with her lips in step.
+  useEffect(() => {
+    if (mood === "thinking") {
+      const t = window.setTimeout(() => {
+        setSaid(0);
+        setMood("talking");
+      }, 1500);
+      return () => window.clearTimeout(t);
+    }
+    if (mood === "talking") {
+      const t = window.setInterval(() => setSaid((n) => n + 1), 58);
+      return () => window.clearInterval(t);
+    }
+    return undefined;
+  }, [mood]);
+  useEffect(() => {
+    if (mood === "talking" && said >= REPLY.length) setMood("idle");
+  }, [mood, said]);
   const scope = isKind(area.id) ? area.id : undefined;
   const all = mine(APPROVALS, role).filter((a) => !scope || a.kind === scope);
   const waiting = all.filter(isWaiting);
@@ -37,11 +61,12 @@ export function AyraPanel({ role, area, close }: { role: Role; area: Area; close
           </Button>
         )}
       </div>
-      <div className="ayra-frame avatar-zone relative mx-3 h-44 shrink-0 rounded-xl bg-navy-deep">
-        <div className="ayra-figure">
-          <img src={portrait.url} alt="AYRA" className="inset-0 size-full" />
-        </div>
-      </div>
+      <AyraFigure mood={mood} mouth={mood === "talking" ? mouthFor(REPLY[said - 1]) : "rest"} />
+      {(mood !== "idle" || said > 0) && (
+        <p aria-live="polite" className="well mx-3 mt-3 shrink-0 rounded-xl px-3 py-2.5 text-sm leading-snug">
+          {mood === "thinking" ? <span className="text-offwhite/65">AYRA is thinking…</span> : REPLY.slice(0, said)}
+        </p>
+      )}
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4">
         <Queue title="On their way" empty="Nothing is waiting." rows={waiting} />
         <Queue title="Returned to the dashboard" empty="No decisions yet." rows={returned} />
@@ -52,7 +77,7 @@ export function AyraPanel({ role, area, close }: { role: Role; area: Area; close
           e.preventDefault();
           if (!text.trim()) return;
           setText("");
-          soon();
+          setMood("thinking");
         }}
       >
         <Input
