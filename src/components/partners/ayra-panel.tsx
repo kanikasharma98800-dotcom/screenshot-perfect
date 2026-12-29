@@ -1,16 +1,19 @@
+import { useMutation } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { ArrowUp, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Pill } from "@/components/sv/kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { isKind, type Area } from "@/lib/partners/areas";
+import { askAyra } from "@/lib/partners/ayra.functions";
 import { APPROVALS, isWaiting, kindName, mine, stagePill, type Role } from "@/lib/partners/examples";
 
 import { AyraFigure, mouthFor, type Mood } from "./ayra-figure";
 
-/** What she says until answers are connected. */
-const REPLY = "Thank you, I have noted it. I can answer once I am connected. Until then I keep every request and its route here.";
+/** What she says when no answer could be fetched. */
+const SORRY = "I could not reach my records just now. Please ask me again.";
 
 /**
  * AYRA beside every dashboard: the requests of the open dashboard and where each one is
@@ -21,24 +24,52 @@ export function AyraPanel({ role, area, close }: { role: Role; area: Area; close
   const [mood, setMood] = useState<Mood>("idle");
   const [said, setSaid] = useState(0);
 
-  // She looks up and thinks first, then says her answer letter by letter with her lips in step.
-  useEffect(() => {
-    if (mood === "thinking") {
-      const t = window.setTimeout(() => {
+  const [reply, setReply] = useState("");
+  const [asked, setAsked] = useState("");
+
+  // A quick answer still gets a moment of thought first, as a person would give it.
+  const since = useRef(0);
+  const wait = useRef(0);
+  const say = (line: string) => {
+    window.clearTimeout(wait.current);
+    wait.current = window.setTimeout(
+      () => {
+        setReply(line);
         setSaid(0);
         setMood("talking");
-      }, 1500);
-      return () => window.clearTimeout(t);
-    }
-    if (mood === "talking") {
-      const t = window.setInterval(() => setSaid((n) => n + 1), 58);
-      return () => window.clearInterval(t);
-    }
-    return undefined;
+      },
+      Math.max(0, 1400 - (performance.now() - since.current)),
+    );
+  };
+  useEffect(() => () => window.clearTimeout(wait.current), []);
+  // She looks up and thinks while the answer is fetched, then says it letter by letter with her lips in step.
+  const ask = useServerFn(askAyra);
+  const answer = useMutation({
+    mutationFn: (question: string) => ask({ data: { question, role, open: area.name } }),
+    onSuccess: (r, question) => {
+      if (r.answer === null) setText((now) => now || question);
+      say(r.answer ?? r.error);
+    },
+    onError: (_err, question) => {
+      setText((now) => now || question);
+      say(SORRY);
+    },
+  });
+  useEffect(() => {
+    if (mood !== "talking") return undefined;
+    const t = window.setInterval(() => setSaid((n) => n + 1), 42);
+    return () => window.clearInterval(t);
   }, [mood]);
   useEffect(() => {
-    if (mood === "talking" && said >= REPLY.length) setMood("idle");
-  }, [mood, said]);
+    if (mood === "talking" && said >= reply.length) setMood("idle");
+  }, [mood, said, reply]);
+  // An answer belongs to the role that asked; it is cleared when someone else signs in.
+  useEffect(() => {
+    window.clearTimeout(wait.current);
+    setReply("");
+    setAsked("");
+    setMood("idle");
+  }, [role]);
   const scope = isKind(area.id) ? area.id : undefined;
   const all = mine(APPROVALS, role).filter((a) => !scope || a.kind === scope);
   const waiting = all.filter(isWaiting);
@@ -61,11 +92,20 @@ export function AyraPanel({ role, area, close }: { role: Role; area: Area; close
           </Button>
         )}
       </div>
-      <AyraFigure mood={mood} mouth={mood === "talking" ? mouthFor(REPLY[said - 1]) : "rest"} />
-      {(mood !== "idle" || said > 0) && (
-        <p aria-live="polite" className="well mx-3 mt-3 shrink-0 rounded-xl px-3 py-2.5 text-sm leading-snug">
-          {mood === "thinking" ? <span className="text-offwhite/65">AYRA is thinking…</span> : REPLY.slice(0, said)}
-        </p>
+      <AyraFigure mood={mood} mouth={mood === "talking" ? mouthFor(reply[said - 1]) : "rest"} />
+      {(mood === "thinking" || reply) && (
+        <div className="well mx-3 mt-3 max-h-[38%] shrink-0 overflow-y-auto rounded-xl px-3 py-2.5 text-sm leading-snug">
+          {asked && <p className="mb-1.5 break-words text-offwhite/65">You asked: {asked}</p>}
+          <p aria-live="polite" className="break-words">
+            {mood === "thinking" ? (
+              <span className="text-offwhite/65">AYRA is thinking…</span>
+            ) : mood === "talking" ? (
+              reply.slice(0, said)
+            ) : (
+              reply
+            )}
+          </p>
+        </div>
       )}
       <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-4 py-4">
         <Queue title="On their way" empty="Nothing is waiting." rows={waiting} />
@@ -75,9 +115,14 @@ export function AyraPanel({ role, area, close }: { role: Role; area: Area; close
         className="flex gap-2 border-t border-offwhite/12 p-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!text.trim()) return;
+          const question = text.trim().slice(0, 600);
+          if (!question || mood === "thinking") return;
           setText("");
+          setAsked(question);
+          setReply("");
           setMood("thinking");
+          since.current = performance.now();
+          answer.mutate(question);
         }}
       >
         <Input
@@ -88,7 +133,7 @@ export function AyraPanel({ role, area, close }: { role: Role; area: Area; close
           autoComplete="off"
           className="h-11 min-w-0 flex-1 rounded-xl"
         />
-        <Button type="submit" size="icon" className="size-11 rounded-xl" aria-label="Send to AYRA">
+        <Button type="submit" size="icon" className="size-11 rounded-xl" aria-label="Send to AYRA" disabled={mood === "thinking"}>
           <ArrowUp className="size-5!" />
         </Button>
       </form>

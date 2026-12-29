@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 
 import blinkEyes from "@/assets/ayra-blink.webp.asset.json";
-import leftEyes from "@/assets/ayra-left.webp.asset.json";
+import leftEyes from "@/assets/ayra-look-left.webp.asset.json";
 import portrait from "@/assets/ayra-portrait.webp.asset.json";
-import rightEyes from "@/assets/ayra-right.webp.asset.json";
+import rightEyes from "@/assets/ayra-look-right.webp.asset.json";
 import smileMouth from "@/assets/ayra-smile.webp.asset.json";
 import smallMouth from "@/assets/ayra-talk1.webp.asset.json";
 import openMouth from "@/assets/ayra-talk2.webp.asset.json";
-import thinkEyes from "@/assets/ayra-think.webp.asset.json";
+import thinkEyes from "@/assets/ayra-thinking.webp.asset.json";
 
 export type Mood = "idle" | "thinking" | "talking";
 export type Mouth = "rest" | "small" | "open";
@@ -19,8 +19,8 @@ const LIPS = { left: "27.6042%", top: "39.8438%", width: "38.5417%" };
 
 /** The mouth shape for one letter of what she is saying. */
 export function mouthFor(letter: string | undefined): Mouth {
-  if (!letter || !/[a-z]/i.test(letter)) return "rest";
-  return /[aeiou]/i.test(letter) ? "open" : "small";
+  if (!letter || !/[\p{L}\p{M}]/u.test(letter)) return "rest";
+  return /[aeiouअ-औा-ौ]/i.test(letter) ? "open" : "small";
 }
 
 const clamp = (n: number) => Math.max(-1, Math.min(1, n));
@@ -135,7 +135,7 @@ export function AyraFigure({ mood, mouth }: { mood: Mood; mouth: Mouth }) {
       const thinking = moodNow.current === "thinking";
       const resting = now - moved > 3500;
 
-      // Her eyes lead: they jump to the pointer, with a blink, before her head has turned.
+      // Her eyes lead: they glide to the pointer before her head has turned.
       let want: Gaze = looking;
       if (thinking || resting) want = "front";
       else if (aim.x < -0.45) want = "left";
@@ -144,7 +144,7 @@ export function AyraFigure({ mood, mouth }: { mood: Mood; mouth: Mouth }) {
       if (want !== looking) {
         looking = want;
         setGaze(want);
-        blinkOnce();
+        if (Math.random() < 0.35) blinkOnce();
       }
 
       const gx = thinking ? 0.3 : resting ? aim.x * 0.2 : aim.x;
@@ -180,9 +180,9 @@ export function AyraFigure({ mood, mouth }: { mood: Mood; mouth: Mouth }) {
         <div className="ayra-breath">
           <div ref={pose} className="ayra-pose">
             <img src={portrait.url} alt="AYRA" draggable={false} className="inset-0 size-full" />
-            <Layer src={leftEyes.url} at={EYES} on={!thinking && gaze === "left"} ms={110} />
-            <Layer src={rightEyes.url} at={EYES} on={!thinking && gaze === "right"} ms={110} />
-            <Layer src={thinkEyes.url} at={EYES} on={thinking} ms={260} />
+            <Layer src={leftEyes.url} at={EYES} on={!thinking && gaze === "left"} ms={220} />
+            <Layer src={rightEyes.url} at={EYES} on={!thinking && gaze === "right"} ms={220} />
+            <Layer src={thinkEyes.url} at={EYES} on={thinking} ms={420} />
             <Layer src={blinkEyes.url} at={EYES} on={blink} ms={70} />
             <Layer src={smileMouth.url} at={LIPS} on={mouth === "rest" && !thinking && (smile || near)} ms={480} />
             <Layer src={smallMouth.url} at={LIPS} on={mouth === "small"} ms={80} />
