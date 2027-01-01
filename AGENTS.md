@@ -38,3 +38,5 @@ use the editor.
 - Example records live in `src/lib/partners/examples.ts` until logic is connected; approval wording comes from `stagePill` so every screen describes the AYRA and Boss route the same way.
 - The open page and the signed-in role live in the URL (`v`, `as`). Views use container queries (`@3xl:`), not screen breakpoints, because panes are resizable.
 - An area's 3D icon is the asset `src/assets/icon-<area id>.webp.asset.json` (`shared` for the common pages).
+
+- AYRA answers through a server-only AI Gateway call, with context assembled from `areasFor(role)`; this keeps her reference material aligned with the displayed partner screens. The URL role selector is a demo, not an authentication boundary; never attach private live records without server-verified identity.

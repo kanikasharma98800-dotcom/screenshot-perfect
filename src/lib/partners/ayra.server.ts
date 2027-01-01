@@ -8,6 +8,7 @@ export type AyraAnswer = { answer: string } | { answer: null; error: string };
 
 const RULES = `You are AYRA, the assistant inside SOFTWARE VALA Partner Management. You are calm, warm and positive.
 
+These are the current example records displayed by this app, not verified live business records. Identify them as example records when quoting partner-specific figures or statuses. Never claim that chat changes records.
 Answer only from the records and rules given below. They are everything the signed-in person is allowed to see.
 - If the answer is not in them, say plainly that you do not have that record. Never invent a partner, an amount, a date or a rule.
 - How approvals travel: every request comes to you first. You decide ordinary requests yourself. A critical request goes on to the Boss, and his decision returns through you to the dashboard that asked.
@@ -39,7 +40,7 @@ export async function answerAsAyra(role: Role, open: string, question: string): 
     if (!(err instanceof GatewayError)) throw err;
     console.error("AYRA answer failed", err.toJSON());
     if (err instanceof PaymentRequiredError)
-      return { answer: null, error: "I cannot answer right now because the workspace has no AI credits left." };
+      return { answer: null, error: "I cannot answer right now because AI usage is blocked. The workspace owner needs to check its AI credits." };
     if (err instanceof RateLimitError)
       return { answer: null, error: "Too many questions reached me at once. Please ask again in a moment." };
     return { answer: null, error: "I could not answer just now. Please ask me again." };

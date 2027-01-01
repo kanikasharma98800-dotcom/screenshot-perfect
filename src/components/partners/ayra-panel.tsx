@@ -27,32 +27,31 @@ export function AyraPanel({ role, area, close }: { role: Role; area: Area; close
   const [reply, setReply] = useState("");
   const [asked, setAsked] = useState("");
 
-  // A quick answer still gets a moment of thought first, as a person would give it.
-  const since = useRef(0);
-  const wait = useRef(0);
+  const currentRole = useRef(role);
+  currentRole.current = role;
   const say = (line: string) => {
-    window.clearTimeout(wait.current);
-    wait.current = window.setTimeout(
-      () => {
-        setReply(line);
-        setSaid(0);
-        setMood("talking");
-      },
-      Math.max(0, 1400 - (performance.now() - since.current)),
-    );
+    setReply(line);
+    setSaid(0);
+    setMood("talking");
   };
-  useEffect(() => () => window.clearTimeout(wait.current), []);
-  // She looks up and thinks while the answer is fetched, then says it letter by letter with her lips in step.
+  // Thinking lasts for the real request. Lip movement accompanies the text, not audio.
   const ask = useServerFn(askAyra);
   const answer = useMutation({
-    mutationFn: (question: string) => ask({ data: { question, role, open: area.name } }),
-    onSuccess: (r, question) => {
-      if (r.answer === null) setText((now) => now || question);
-      say(r.answer ?? r.error);
+    mutationFn: ({ question, role: requestedRole }: { question: string; role: Role }) =>
+      ask({ data: { question, role: requestedRole, open: area.name } }),
+    onSuccess: (r, request) => {
+      if (currentRole.current !== request.role) return;
+      if (r.answer === null) {
+        setText((now) => now || request.question);
+        setReply(r.error);
+        setMood("idle");
+      } else say(r.answer);
     },
-    onError: (_err, question) => {
-      setText((now) => now || question);
-      say(SORRY);
+    onError: (_err, request) => {
+      if (currentRole.current !== request.role) return;
+      setText((now) => now || request.question);
+      setReply(SORRY);
+      setMood("idle");
     },
   });
   useEffect(() => {
@@ -65,7 +64,6 @@ export function AyraPanel({ role, area, close }: { role: Role; area: Area; close
   }, [mood, said, reply]);
   // An answer belongs to the role that asked; it is cleared when someone else signs in.
   useEffect(() => {
-    window.clearTimeout(wait.current);
     setReply("");
     setAsked("");
     setMood("idle");
@@ -116,13 +114,12 @@ export function AyraPanel({ role, area, close }: { role: Role; area: Area; close
         onSubmit={(e) => {
           e.preventDefault();
           const question = text.trim().slice(0, 600);
-          if (!question || mood === "thinking") return;
+          if (!question || answer.isPending || mood === "thinking") return;
           setText("");
           setAsked(question);
           setReply("");
           setMood("thinking");
-          since.current = performance.now();
-          answer.mutate(question);
+          answer.mutate({ question, role });
         }}
       >
         <Input
@@ -133,7 +130,7 @@ export function AyraPanel({ role, area, close }: { role: Role; area: Area; close
           autoComplete="off"
           className="h-11 min-w-0 flex-1 rounded-xl"
         />
-        <Button type="submit" size="icon" className="size-11 rounded-xl" aria-label="Send to AYRA" disabled={mood === "thinking"}>
+        <Button type="submit" size="icon" className="size-11 rounded-xl" aria-label="Send to AYRA" disabled={answer.isPending || mood === "thinking"}>
           <ArrowUp className="size-5!" />
         </Button>
       </form>
